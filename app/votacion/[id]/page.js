@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 export default function Votacion() {
+  console.log("COMPONENTE VOTACION EJECUTADO");
   // obtener el id desde el url
   const { id } = useParams();
 
