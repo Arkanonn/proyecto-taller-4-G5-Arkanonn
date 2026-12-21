@@ -5,7 +5,7 @@ import styles from "./votacion.module.css"
 
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 export default function Votacion() {
@@ -40,6 +40,9 @@ export default function Votacion() {
 
   // variable que verifica si el token es valido
   const [tokenValido, setTokenValido] = useState(null);
+
+  // recuerda que entrada ya se registró, para no contarla dos veces
+  const entradaRegistrada = useRef(null);
   
   // cargador de votaciones
   useEffect(() => {
@@ -77,6 +80,11 @@ export default function Votacion() {
         setTokenValido(false);
         return;
       }
+      
+      // registrar la entrada solo una vez por carga de página
+      const clave = `${id}:${token}`;
+      const registrar = entradaRegistrada.current !== clave;
+      entradaRegistrada.current = clave;
 
       try {
         const respuesta = await fetch("/api/tokens/verificar", {
@@ -86,7 +94,8 @@ export default function Votacion() {
           },
           body: JSON.stringify({
             eleccionId: Number(id),
-            token: token
+            token: token,
+            registrar: registrar
           })
         });
         if (!respuesta.ok) {

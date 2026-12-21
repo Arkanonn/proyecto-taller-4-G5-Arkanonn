@@ -5,6 +5,7 @@ import { generarHash } from "@/lib/tokens";
 import { obtenerSpreadsheet } from "@/lib/google/drive";
 import { obtenerDatosPestana, convertirFilasAObjetos, convertirFilasAListas, registrarVoto } from "@/lib/google/sheets";
 import { obtenerEstadoVotacion } from "@/lib/votaciones";
+import { registrarLog, ACCION } from "@/lib/log";
 
 export const runtime = "nodejs";
 
@@ -135,6 +136,8 @@ export async function POST(request, { params }) {
         }
 
         await cliente.query("COMMIT");
+
+        await registrarLog(eleccionId, generarHash(token), ACCION.VOTAR);
 
         // 9. Responder al cliente
         return Response.json(
