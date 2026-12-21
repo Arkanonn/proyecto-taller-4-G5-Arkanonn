@@ -1,0 +1,32 @@
+.body {
+    padding: 10px;
+}
+.body h1 {
+    margin: 20px;
+    font-size: 72px;
+}
+.body h3 {
+    font-size: 54px;
+    margin: 0;
+    padding: 0;
+    color: #ff0000;
+}
+.body p {
+    font-size: 36px;
+    margin: 0;
+}
+.recuento {
+    display: flex;
+    flex-wrap: wrap;
+}
+.contenedor {
+    flex: 1 1 200px;
+    padding: 30px;
+}
+.lista {
+    border-radius: 10px;
+    padding: 10px;
+}
+.listaGanadora {
+    background-color: aquamarine;
+}
