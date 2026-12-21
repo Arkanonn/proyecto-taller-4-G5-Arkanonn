@@ -1,6 +1,46 @@
+
 import transporter from "@/lib/email/transporter";
+import { obtenerSpreadsheet } from "@/lib/google/drive";
+import { obtenerDatosPestana } from "@/lib/google/sheets";
 
 export const runtime = "nodejs";
+
+// Convierte las fechas de Google Sheets a un formato legible.
+function formatearFecha(valor) {
+    if (!valor) return "No especificada";
+
+    const fecha = String(valor).trim();
+
+    const meses = [
+        "enero", "febrero", "marzo", "abril",
+        "mayo", "junio", "julio", "agosto",
+        "septiembre", "octubre", "noviembre", "diciembre"
+    ];
+
+    // Formato YYYY-MM-DD HH:mm
+    const iso = fecha.match(
+        /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/
+    );
+
+    if (iso) {
+        const [, anio, mes, dia, hora, minuto] = iso;
+
+        return `${Number(dia)} de ${meses[Number(mes) - 1]} de ${anio}` +
+            (hora ? `, ${hora}:${minuto}` : "");
+    }
+
+    return fecha;
+}
+
+function escaparHTML(valor) {
+    return String(valor).replace(/[&<>"']/g, caracter => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+    })[caracter]);
+}
 
 export async function POST(request) {
     // Temporal: disponible únicamente en desarrollo.
@@ -68,53 +108,133 @@ export async function POST(request) {
             });
         }
 
-        // 3. Enviar los correos.
+        // 3. Obtener información de la elección desde Google Sheets.
+        const spreadsheetId = await obtenerSpreadsheet(`eleccion-${id}`);
+
+        const general = await obtenerDatosPestana(
+            spreadsheetId,
+            "General"
+        );
+
+        if (!general || general.length < 2) {
+            throw new Error("No se encontraron datos de la elección");
+        }
+
+        // Identificar las columnas por sus encabezados.
+        const encabezados = general[0].map(
+            valor => String(valor).trim().toLowerCase()
+        );
+
+        const indiceId = encabezados.indexOf("id");
+        const indiceNombre = encabezados.indexOf("nombre");
+        const indiceInicio = encabezados.indexOf("fechainicio");
+        const indiceTermino = encabezados.indexOf("fechatermino");
+
+        if (
+            indiceId === -1 ||
+            indiceNombre === -1 ||
+            indiceInicio === -1 ||
+            indiceTermino === -1
+        ) {
+            throw new Error(
+                "Faltan columnas necesarias en la pestaña General"
+            );
+        }
+
+        const datos = general[1];
+
+        // Verificar que corresponda a la elección solicitada.
+        if (Number(datos[indiceId]) !== id) {
+            throw new Error("El ID de la elección no coincide");
+        }
+
+        const nombreEleccion = String(datos[indiceNombre]).trim();
+        const fechaInicio = formatearFecha(datos[indiceInicio]);
+        const fechaTermino = formatearFecha(datos[indiceTermino]);
+
+        if (!nombreEleccion) {
+            throw new Error("La elección no tiene nombre");
+        }
+
+        // Preparar contenido HTML.
+        const nombreHTML = escaparHTML(nombreEleccion);
+        const inicioHTML = escaparHTML(fechaInicio);
+        const terminoHTML = escaparHTML(fechaTermino);
+
+        // 4. Enviar los correos.
         const resultados = [];
 
         for (const item of enlaces) {
             try {
+                const enlaceHTML = escaparHTML(item.enlace);
+
                 await transporter.sendMail({
                     from: process.env.SMTP_FROM,
                     to: item.correo,
-                    subject: "Invitación a participar en la elección",
+
+                    // El asunto corresponde al nombre de la elección.
+                    subject: nombreEleccion,
+
                     text: `Hola:
 
-                    Se encuentra habilitado el proceso de votación.
+Te invitamos a participar en la elección ${nombreEleccion}.
 
-                    Puedes participar ingresando mediante el siguiente enlace personal:
+Información de la elección:
 
-                    ${item.enlace}
+Fecha de inicio: ${fechaInicio}
+Fecha de término: ${fechaTermino}
 
-                    Recuerda que este enlace es personal y no debes compartirlo.
+Puedes participar ingresando mediante el siguiente enlace personal:
 
-                    Saludos,
-                    Equipo organizador`,
+${item.enlace}
+
+Recuerda que este enlace es personal y no debes compartirlo.
+
+Saludos,
+Equipo organizador`,
+
                     html: `
-                        <h2>Invitación a participar en la elección</h2>
+                        <h2>${nombreHTML}</h2>
 
                         <p>Hola:</p>
 
                         <p>
-                            Se encuentra habilitado el proceso de votación.
+                            Te invitamos a participar en la elección
+                            <strong>${nombreHTML}</strong>.
+                        </p>
+
+                        <h3>Información de la elección</h3>
+
+                        <p>
+                            <strong>Fecha de inicio:</strong>
+                            ${inicioHTML}
                         </p>
 
                         <p>
-                            Para participar, ingresa mediante el siguiente
-                            enlace personal:
+                            <strong>Fecha de término:</strong>
+                            ${terminoHTML}
                         </p>
 
                         <p>
-                            <a href="${item.enlace}">
+                            Puedes participar ingresando mediante
+                            el siguiente enlace personal:
+                        </p>
+
+                        <p>
+                            <a href="${enlaceHTML}">
                                 Acceder a la votación
                             </a>
                         </p>
 
                         <p>
-                            Recuerda que este enlace es personal y no debes
-                            compartirlo.
+                            Recuerda que este enlace es personal
+                            y no debes compartirlo.
                         </p>
 
-                        <p>Saludos,<br>Equipo organizador</p>
+                        <p>
+                            Saludos,<br>
+                            Equipo organizador
+                        </p>
                     `
                 });
 
@@ -137,7 +257,7 @@ export async function POST(request) {
             }
         }
 
-        // 4. Resumir los resultados.
+        // 5. Resumir los resultados.
         const enviados = resultados.filter(
             resultado => resultado.enviado
         ).length;
@@ -146,6 +266,7 @@ export async function POST(request) {
 
         return Response.json({
             mensaje: "Proceso de envío completado",
+            eleccion: nombreEleccion,
             generados: enlaces.length,
             enviados,
             fallidos,
