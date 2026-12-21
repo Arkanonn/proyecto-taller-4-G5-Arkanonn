@@ -1,13 +1,23 @@
-import { verificarToken } from "@/lib/tokens";
+import { verificarToken, generarHash } from "@/lib/tokens";
+import { registrarLog, ACCION } from "@/lib/log";
 
 export async function POST(request) {
     try {
-        const { eleccionId, token } = await request.json();
+        const { eleccionId, token, registrar } = await request.json();
 
         const valido = await verificarToken(
             eleccionId,
             token
         );
+
+        // Solo se registra si el token es válido y la página lo pide
+        if (valido && registrar === true) {
+            await registrarLog(
+                eleccionId,
+                generarHash(token),
+                ACCION.ENTRAR_VOTACION
+            );
+        }
 
         return Response.json({
             valido
