@@ -3,7 +3,11 @@ import { NextResponse } from "next/server";
 import pool from "@/lib/db";
 import { generarHash } from "@/lib/tokens";
 import { obtenerSpreadsheet } from "@/lib/google/drive";
-import { guardarRespuestasQuiz } from "@/lib/google/sheets";
+import { 
+  obtenerDatosPestana,
+  convertirFilasAQuiz,
+  guardarRespuestasQuiz 
+} from "@/lib/google/sheets";
 
 export async function POST(request, { params }) {
   try {
@@ -36,11 +40,8 @@ export async function POST(request, { params }) {
         { status: 401 }
       );
     }
-    console.log("PC 2")
-    
     // Obtener el spreadsheet de la elección
     const spreadsheetId = await obtenerSpreadsheet(`eleccion-${id}`);
-    console.log("PC 3")
     
     // Guardar o actualizar las respuestas
     await guardarRespuestasQuiz(
@@ -48,10 +49,26 @@ export async function POST(request, { params }) {
       tokenHash,
       respuestas
     );
-    console.log("PC 4")
+
+    // Obtener las preguntas y sus respuestas correctas
+    const filasQuiz = await obtenerDatosPestana(
+      spreadsheetId,
+      "Quiz"
+    );
+
+    const quiz = convertirFilasAQuiz(filasQuiz);
+
+    // Comparar las respuestas seleccionadas con las correctas
+    const resultados = quiz.map((pregunta, indice) => ({
+      id: pregunta.id,
+      seleccionada: respuestas[indice],
+      correcta: pregunta.opcionCorrecta,
+      acertada: respuestas[indice] === pregunta.opcionCorrecta
+    }));
 
     return NextResponse.json({
-      guardado: true
+      guardado: true,
+      resultados
     });
 
   } catch (error) {

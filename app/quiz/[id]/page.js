@@ -1,36 +1,36 @@
+
 "use client";
 
 import styles from "./QuizPublico.module.css";
 
 import { useEffect, useState } from "react";
-import { useParams, useSearchParams } from "next/navigation";
-import { useRouter } from "next/navigation";
+import { useParams, useSearchParams, useRouter } from "next/navigation";
 
-export default function QuizPublico(){
-  const {id} = useParams(); // variable que contiene el id
+export default function QuizPublico() {
+  const { id } = useParams();
   const searchParams = useSearchParams();
-  const token = searchParams.get("token"); // variable del token
-  const [tokenValido, setTokenValido] = useState(null); // variable de estado del token
+  const token = searchParams.get("token");
+  const router = useRouter();
 
+  const [tokenValido, setTokenValido] = useState(null);
   const [quiz, setQuiz] = useState([]);
   const [error, setError] = useState(null);
   const [respuestas, setRespuestas] = useState({});
-  const router = useRouter();
+  const [resultados, setResultados] = useState([]);
+  const [quizFinalizado, setQuizFinalizado] = useState(false);
 
-  // funcion para cargar el quiz
+  // Cargar el cuestionario y verificar el token
   useEffect(() => {
-    // funcion para cargar la informacion de la votacion
     async function cargarQuiz() {
-      setQuiz([]);
-      setError(null);
-
       try {
         const respuesta = await fetch(
           `/api/votaciones/${encodeURIComponent(id)}/quiz`
-        )
-        if (!respuesta.ok){
-          throw new Error("No se pudo Cargar el Quiz");
+        );
+
+        if (!respuesta.ok) {
+          throw new Error("No se pudo cargar el quiz");
         }
+
         const datos = await respuesta.json();
         setQuiz(datos);
 
@@ -38,7 +38,7 @@ export default function QuizPublico(){
         setError(error.message);
       }
     }
-    // funcion para comprobar el token
+
     async function comprobarToken() {
       setTokenValido(null);
 
@@ -55,37 +55,39 @@ export default function QuizPublico(){
           },
           body: JSON.stringify({
             eleccionId: Number(id),
-            token: token
+            token
           })
         });
+
         if (!respuesta.ok) {
           throw new Error("Error al verificar el token");
         }
+
         const datos = await respuesta.json();
         setTokenValido(datos.valido);
-      } 
-      catch (error) {
-        setError(error.message)
+
+      } catch (error) {
+        setError(error.message);
         setTokenValido(false);
       }
     }
 
-    if (id){
-      comprobarToken(); // primero comprueba el token
+    if (id) {
+      comprobarToken();
       cargarQuiz();
     }
 
-  }, [id]);
+  }, [id, token]);
 
-  // funcion que selecciona las respuestas
-  function seleccionarRespuesta(idPregunta, letra){
+  // Seleccionar una respuesta
+  function seleccionarRespuesta(idPregunta, letra) {
     setRespuestas({
       ...respuestas,
-      [idPregunta]:letra
+      [idPregunta]: letra
     });
-
   }
 
+  // Guardar las respuestas y recibir la corrección
   async function guardarRespuestas() {
     try {
       const respuestasOrdenadas = quiz.map(
@@ -105,14 +107,14 @@ export default function QuizPublico(){
           })
         }
       );
-      console.log("Estado HTTP:", respuesta.status);
-      console.log("Respuesta:", await respuesta.clone().text());
 
       const resultado = await respuesta.json();
 
       if (!respuesta.ok) {
         throw new Error(resultado.error);
       }
+
+      setResultados(resultado.resultados);
 
       return true;
 
@@ -123,81 +125,197 @@ export default function QuizPublico(){
     }
   }
 
-  // funcion que finalizara el quiz
+  // Finalizar el cuestionario
   async function finalizarQuiz() {
 
-    // Primero guardar las respuestas
+    // Guardar respuestas y obtener corrección
     const guardado = await guardarRespuestas();
-    
+
     if (!guardado) return;
-    
-    // Después marcar el quiz como respondido
-    const respuesta = await fetch(
-      `/api/votaciones/${id}/quiz/estado`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ token })
+
+    try {
+      // Actualizar el estado del quiz
+      const respuesta = await fetch(
+        `/api/votaciones/${id}/quiz/estado`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ token })
+        }
+      );
+
+      if (!respuesta.ok) {
+        alert(
+          "Las respuestas se guardaron, pero no se pudo actualizar el estado del quiz."
+        );
+        return;
       }
-    );
-  
-    if (!respuesta.ok) {
-      alert("Las respuestas se guardaron, pero no se pudo actualizar el estado del quiz.");
-      return;
+
+      // Mostrar los resultados en la misma página
+      setQuizFinalizado(true);
+
+    } catch (error) {
+      console.error("Error al finalizar el quiz:", error);
+      alert("No se pudo finalizar el cuestionario.");
     }
-  
-    // Finalmente ir a la votación
+  }
+
+  // Volver a la votación
+  function continuarVotacion() {
     router.push(
       `/votacion/${id}?token=${encodeURIComponent(token)}`
     );
   }
 
-  if(!tokenValido){
+  // Estados de carga y acceso
+  if (tokenValido === null) {
     return (
       <div className={styles.body}>
-        <h1> Acceso denegado</h1>
+        <p>Verificando acceso...</p>
       </div>
-    )
+    );
   }
+
+  if (!tokenValido) {
+    return (
+      <div className={styles.body}>
+        <h1>Acceso denegado</h1>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className={styles.body}>
+        <p>{error}</p>
+      </div>
+    );
+  }
+
+  // Contar respuestas correctas
+  const correctas = resultados.filter(
+    resultado => resultado.acertada
+  ).length;
 
   return (
     <div className={styles.body}>
-      <h1> CUESTIONARIO </h1>
 
-      {error && <p>{error}</p>}
-      
-      {quiz.map((pregunta) => (
-        <div className={styles.bloque} key={pregunta.id}>
-          <p> {pregunta.pregunta} </p>
-          {pregunta.opciones.map((opcion) => (
-            <div key={opcion.letra} >
-              <button onClick={() => seleccionarRespuesta(pregunta.id, opcion.letra)}
-                className={
-                  respuestas[pregunta.id] === opcion.letra
-                  ? styles.opcionSeleccionada
-                  : styles.opcion
-              }
-              >
-                {opcion.texto}
-              </button>
-            </div> 
-            ))
-          }
-        </div>
-        ))
-      }
+      <h1>CUESTIONARIO</h1>
 
-      <button className={styles.btn} onClick={finalizarQuiz}  disabled={Object.keys(respuestas).length < Object.keys(quiz).length || Object.keys(respuestas).length === 0}>
-        Enviar
-      </button>
+      {!quizFinalizado ? (
 
-      <h3>Respuestas seleccionadas:</h3>
-      <pre>
-          {JSON.stringify(respuestas, null, 2)}
-      </pre>
-      
+        <>
+          {quiz.map((pregunta) => (
+            <div className={styles.bloque} key={pregunta.id}>
+
+              <p>{pregunta.pregunta}</p>
+
+              {pregunta.opciones.map((opcion) => (
+                <div key={opcion.letra}>
+
+                  <button
+                    onClick={() =>
+                      seleccionarRespuesta(pregunta.id, opcion.letra)
+                    }
+                    className={
+                      respuestas[pregunta.id] === opcion.letra
+                        ? styles.opcionSeleccionada
+                        : styles.opcion
+                    }
+                  >
+                    {opcion.letra}) {opcion.texto}
+                  </button>
+
+                </div>
+              ))}
+
+            </div>
+          ))}
+
+          <button
+            className={styles.btn}
+            onClick={finalizarQuiz}
+            disabled={
+              Object.keys(respuestas).length !== quiz.length ||
+              quiz.length === 0
+            }
+          >
+            Enviar
+          </button>
+        </>
+
+      ) : (
+
+        <>
+          <h2>Resultados del cuestionario</h2>
+
+          <h3>
+            Respuestas correctas: {correctas} / {quiz.length}
+          </h3>
+
+          {quiz.map((pregunta) => {
+
+            const resultado = resultados.find(
+              r => r.id === pregunta.id
+            );
+
+            if (!resultado) return null;
+
+            return (
+              <div className={styles.bloque} key={pregunta.id}>
+
+                <p>{pregunta.pregunta}</p>
+
+                {pregunta.opciones.map((opcion) => {
+
+                  const seleccionada =
+                    resultado.seleccionada === opcion.letra;
+
+                  const correcta =
+                    resultado.correcta === opcion.letra;
+
+                  let clase = styles.opcion;
+
+                  if (correcta) {
+                    clase = styles.respuestaCorrecta;
+                  } else if (seleccionada) {
+                    clase = styles.respuestaIncorrecta;
+                  }
+
+                  return (
+                    <div
+                      key={opcion.letra}
+                      className={clase}
+                    >
+                      {opcion.letra} {opcion.texto}
+
+                      {seleccionada && " (Tu respuesta)"}
+
+                      {correcta && " ✓ Respuesta correcta"}
+
+                    </div>
+                  );
+
+                })}
+
+              </div>
+            );
+
+          })}
+
+          <button
+            className={styles.btn}
+            onClick={continuarVotacion}
+          >
+            Continuar a la votación
+          </button>
+
+        </>
+
+      )}
+
     </div>
   );
 }

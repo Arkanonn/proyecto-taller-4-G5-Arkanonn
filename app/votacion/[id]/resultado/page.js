@@ -49,8 +49,8 @@ export default function Resultado() {
     <main className={styles.body}>
       <h1>Resultados de la elección</h1>
       <div className={styles.recuento}>
-        {resultados.listas.map((lista) => (
-          <div className={styles.contenedor}>
+        {resultados.listas.map((lista, i) => (
+          <div key={i} className={styles.contenedor}>
             <div
               className={`${styles.lista} ${
                 lista.votos === maxVotos ? styles.listaGanadora : ""

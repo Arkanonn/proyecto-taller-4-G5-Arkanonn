@@ -1,6 +1,9 @@
 
 import transporter from "@/lib/email/transporter";
-import { obtenerSpreadsheet } from "@/lib/google/drive";
+import { 
+    obtenerSpreadsheet,
+    obtenerInformacionPdf
+ } from "@/lib/google/drive";
 import { obtenerDatosPestana } from "@/lib/google/sheets";
 
 export const runtime = "nodejs";
@@ -61,6 +64,11 @@ export async function POST(request) {
                 { status: 400 }
             );
         }
+
+        // Obtener el PDF antes de generar los tokens
+        const informacionPdf = await obtenerInformacionPdf(
+            `eleccion-${id}`
+        );
 
         // 1. Ejecutar primero la API de generación.
         const appUrl = (
@@ -169,6 +177,7 @@ export async function POST(request) {
                 const enlaceHTML = escaparHTML(item.enlace);
 
                 await transporter.sendMail({
+                    
                     from: process.env.SMTP_FROM,
                     to: item.correo,
 
@@ -235,8 +244,14 @@ Equipo organizador`,
                             Saludos,<br>
                             Equipo organizador
                         </p>
-                    `
-                });
+                    `,
+                attachments: [
+                        {
+                            filename: "informacion.pdf",
+                            content: informacionPdf,
+                            contentType: "application/pdf"
+                        }
+                    ],});
 
                 resultados.push({
                     correo: item.correo,

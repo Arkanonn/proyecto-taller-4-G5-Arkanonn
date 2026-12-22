@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "enviar-enlaces": "powershell -ExecutionPolicy Bypass -File ./scripts/enviar-enlaces.ps1"
   },
   "dependencies": {
     "googleapis": "^185.0.0",
